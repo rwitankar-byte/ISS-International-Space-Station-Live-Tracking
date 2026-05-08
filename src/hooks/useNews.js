@@ -4,10 +4,12 @@ import { getFromCache, saveToCache } from '../utils/localStorage.js';
 
 const FALLBACK_NEWSDATA_KEY = 'pub_0caacf2578ff445f944026b59394699b';
 const FALLBACK_GNEWS_KEY = '36ee6c5eeaf8f39d6284e0280ddf62fd';
+const LEGACY_NEWS_KEY = import.meta.env.VITE_NEWS_API_KEY;
 const NEWS_KEY = import.meta.env.VITE_NEWSDATA_API_KEY
+  || (LEGACY_NEWS_KEY?.startsWith('pub_') ? LEGACY_NEWS_KEY : null)
+  || FALLBACK_NEWSDATA_KEY
   || import.meta.env.VITE_GNEWS_API_KEY
-  || import.meta.env.VITE_NEWS_API_KEY
-  || FALLBACK_NEWSDATA_KEY;
+  || LEGACY_NEWS_KEY;
 const CACHE_KEY = 'dashboard_news_articles';
 const NEWS_CATEGORIES = ['technology', 'science'];
 

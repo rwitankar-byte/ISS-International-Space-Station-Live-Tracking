@@ -7,6 +7,65 @@ const HF_TOKEN = import.meta.env.VITE_HF_TOKEN;
 const HF_URL = 'https://router.huggingface.co/v1/chat/completions';
 const STORAGE_KEY = 'chatbot_messages';
 
+function formatDate(value) {
+  if (!value) return 'unknown time';
+
+  return new Date(value).toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function formatArticle(article, index, includeDescription = false) {
+  const source = article.source?.name ? ` - ${article.source.name}` : '';
+  const published = article.publishedAt ? ` (${formatDate(article.publishedAt)})` : '';
+  const description = includeDescription && article.description ? `\n${article.description}` : '';
+
+  return `${index + 1}. ${article.title || 'Untitled article'}${source}${published}${description}`;
+}
+
+function getLocalDashboardAnswer(userText, dashboardContext = {}) {
+  const question = userText.toLowerCase();
+  const articles = Array.isArray(dashboardContext.articles) ? dashboardContext.articles : [];
+  const issCrew = Array.isArray(dashboardContext.astronauts)
+    ? dashboardContext.astronauts.filter((astronaut) => astronaut.craft === 'ISS')
+    : [];
+  const tiangongCrew = Array.isArray(dashboardContext.astronauts)
+    ? dashboardContext.astronauts.filter((astronaut) => astronaut.craft === 'Tiangong')
+    : [];
+
+  if (/\b(news|headline|headlines|article|articles)\b/.test(question)) {
+    if (articles.length === 0) {
+      return 'News is still loading in the dashboard. Try again in a moment.';
+    }
+
+    const wantsSingleArticle = /\b(one|1|single|any)\b/.test(question) && !/\btop\b/.test(question);
+    const selectedArticles = articles.slice(0, wantsSingleArticle ? 1 : 5);
+    const intro = wantsSingleArticle ? 'Here is one current dashboard headline:' : 'Today\'s top dashboard headlines are:';
+
+    return `${intro}\n${selectedArticles.map((article, index) => formatArticle(article, index, wantsSingleArticle)).join('\n')}`;
+  }
+
+  if (/\b(where|location|position|latitude|longitude|flying over)\b/.test(question) && /\b(iss|space station)\b/.test(question)) {
+    return `The ISS is at latitude ${dashboardContext.issPosition?.lat ?? 'unknown'} and longitude ${dashboardContext.issPosition?.lng ?? 'unknown'}, flying over ${dashboardContext.nearestPlace || 'an unknown location'}.`;
+  }
+
+  if (/\b(speed|fast)\b/.test(question) && /\b(iss|space station)\b/.test(question)) {
+    return `The ISS is moving at ${dashboardContext.issSpeed ?? 'unknown'} km/h.`;
+  }
+
+  if (/\b(people|astronaut|crew|space)\b/.test(question)) {
+    const issNames = issCrew.map((astronaut) => astronaut.name).join(', ') || 'none listed';
+    const tiangongNames = tiangongCrew.map((astronaut) => astronaut.name).join(', ') || 'none listed';
+
+    return `There are ${dashboardContext.peopleCount ?? 'an unknown number of'} people in space. ISS crew: ${issNames}. Tiangong crew: ${tiangongNames}.`;
+  }
+
+  return null;
+}
+
 function buildSystemPrompt(dashboardContext = {}) {
   const issCrew = dashboardContext.astronauts
     ?.filter((astronaut) => astronaut.craft === 'ISS')
@@ -58,6 +117,21 @@ export function useChatbot() {
     const recentMessages = messages.slice(-6);
     setMessages((current) => [...current, userMessage].slice(-30));
     setIsTyping(true);
+
+    const localAnswer = getLocalDashboardAnswer(content, dashboardContext);
+    if (localAnswer) {
+      window.setTimeout(() => {
+        setMessages((current) => [
+          ...current,
+          {
+            role: 'assistant',
+            content: localAnswer,
+          },
+        ].slice(-30));
+        setIsTyping(false);
+      }, 250);
+      return;
+    }
 
     if (!HF_TOKEN || HF_TOKEN === 'your_huggingface_token_here') {
       window.setTimeout(() => {
